@@ -26,6 +26,7 @@ _ADDED_COLUMNS = [
     ("studio_users", "totp_secret", "VARCHAR(64)"),
     ("studio_users", "totp_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ("studio_users", "totp_last_step", "INTEGER"),
+    ("studio_voices", "options", "JSON NOT NULL DEFAULT '{}'"),
 ]
 
 

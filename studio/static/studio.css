@@ -227,3 +227,36 @@ td.message { white-space: pre-wrap; max-width: 360px; min-width: 200px; }
 .small-dialog::backdrop { background: rgba(10, 12, 18, .55); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-top: 12px; }
 .dialog-actions .primary { margin: 0; }
+.num.wide-num { width: 160px; }
+/* --- Dialog-Assistent ---------------------------------------------------- */
+.ai-head { flex-wrap: wrap; gap: 8px 16px; }
+.ai-tabs { margin: 0; border: 0; flex: 1; }
+.ai-usage-line { padding: 0 20px 16px; margin: 0; }
+.role-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.role-label { font-weight: 600; margin: 0; }
+.dialog-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dialog-line { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 6px; align-items: start;
+               border-left: 3px solid var(--role, var(--border)); padding-left: 8px; }
+.dialog-line[data-role="s1"] { --role: var(--voice); }
+.dialog-line[data-role="s2"] { --role: var(--music); }
+.dialog-line[data-role="off"] { --role: var(--accent); }
+.dialog-line textarea { min-height: 52px; }
+.dialog-line .line-btns { display: flex; flex-direction: column; gap: 2px; }
+.dialog-tools { align-items: center; margin-top: 8px; }
+.ai-suggestion ol { margin: 0 0 8px; padding-left: 0; list-style: none; }
+.ai-suggestion li { margin: 2px 0; }
+.ai-suggestion .who { font-weight: 700; margin-right: 6px; }
+@media (max-width: 600px) {
+  .dialog-line { grid-template-columns: 1fr auto; }
+  .dialog-line select { grid-column: 1 / -1; }
+  .role-grid { grid-template-columns: 1fr; }
+}
+/* Beschriftungen mit Parameternamen: als Fließtext, Feld darunter */
+.detail-form label { display: block; }
+.detail-form label > input:not([type=checkbox]), .detail-form label > select, .detail-form label > textarea { display: block; margin-top: 4px; }
+.detail-form label > input:not([type=checkbox]):not(.num) { width: 100%; }
+.detail-form label.check { font-weight: 400; }
+.detail-form label.check > input { display: inline-block; vertical-align: -3px; margin: 0 6px 0 0; }
+.detail-form label code { font-weight: 400; color: var(--muted); font-size: .8em; }
+.detail-form .ai-row label { flex: 1; min-width: 120px; }
+.detail-form select { max-width: 100%; }

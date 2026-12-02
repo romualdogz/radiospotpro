@@ -112,6 +112,10 @@
 <dialog id="ai-dialog" class="ai-dialog" aria-labelledby="ai-title">
   <div class="ai-head">
     <h2 id="ai-title">KI-Text &amp; Stimme</h2>
+    <div class="tabs ai-tabs" role="tablist">
+      <button role="tab" id="ai-tab-single" aria-selected="true">Ein Sprecher</button>
+      <button role="tab" id="ai-tab-dialog" aria-selected="false">Dialog (Sprecher 1, Sprecher 2, Off)</button>
+    </div>
     <form method="dialog"><button class="link" aria-label="Schließen">Schließen ×</button></form>
   </div>
   <div class="ai-grid">
@@ -129,10 +133,11 @@
         </div>
         <label class="check" id="ai-tags-row"><input type="checkbox" name="audio_tags" checked> Regieanweisungen für die KI-Stimme, z. B. [excited]</label>
         <button class="primary" id="ai-generate">3 Vorschläge erstellen</button>
+        <p class="help small" id="ai-dialog-hint" hidden>Im Dialog-Modus schreibt die KI für Sprecher 1 und 2 (Namen rechts) und – falls angehakt – den Abbinder der Off-Stimme.</p>
       </form>
       <div id="ai-suggestions" class="ai-suggestions"></div>
     </section>
-    <section>
+    <section id="ai-single">
       <h3>2 · Sprechtext</h3>
       <textarea id="ai-script" rows="9" maxlength="5000" aria-label="Sprechtext" placeholder="Vorschlag übernehmen oder eigenen Text schreiben – wird mit dem Projekt gespeichert."></textarea>
       <p class="small muted" id="ai-script-info"></p>
@@ -147,9 +152,31 @@
         <audio id="ai-audio" controls preload="auto"></audio>
         <button id="ai-place">Auf die Sprach-Spur legen (an der Abspielposition)</button>
       </div>
-      <p class="small muted" id="ai-usage"></p>
+    </section>
+    <section id="ai-dialog-panel" hidden>
+      <h3>2 · Rollen &amp; Stimmen</h3>
+      <div class="role-grid">
+        <span class="role-label">Sprecher 1</span><input id="dlg-name-s1" maxlength="40" placeholder="Figur, z. B. Mutter" aria-label="Name Sprecher 1"><select id="dlg-voice-s1" aria-label="Stimme Sprecher 1"></select>
+        <span class="role-label">Sprecher 2</span><input id="dlg-name-s2" maxlength="40" placeholder="Figur, z. B. Sohn" aria-label="Name Sprecher 2"><select id="dlg-voice-s2" aria-label="Stimme Sprecher 2"></select>
+        <label class="check role-label"><input type="checkbox" id="dlg-with-off" checked> Off-Stimme</label><span class="small muted">Abbinder am Schluss</span><select id="dlg-voice-off" aria-label="Stimme Off-Stimme"></select>
+      </div>
+      <h3>3 · Dialog</h3>
+      <ol class="dialog-lines" id="dlg-lines"></ol>
+      <div class="ai-row dialog-tools">
+        <button id="dlg-add" type="button">+ Zeile</button>
+        <label class="inline small">Pause zwischen den Zeilen <input type="number" id="dlg-gap" min="0" max="3" step="0.05" class="num"> s</label>
+        <span class="small muted" id="dlg-info"></span>
+      </div>
+      <h3>4 · Einsprechen lassen</h3>
+      <p class="error" id="dlg-voice-off-msg" hidden></p>
+      <button class="primary" id="dlg-speak">Dialog einsprechen</button>
+      <div id="dlg-result" class="ai-result" hidden>
+        <p id="dlg-result-text"></p>
+        <button id="dlg-place">Auf die Sprach-Spur legen (ab Abspielposition, nacheinander)</button>
+      </div>
     </section>
   </div>
+  <p class="small muted ai-usage-line" id="ai-usage"></p>
 </dialog>
 
 <dialog id="support-dialog" class="small-dialog" aria-labelledby="support-title">

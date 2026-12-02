@@ -369,7 +369,20 @@ Wasserzeichen. Es werden dieselben Funktionen und Keys wie im Konfigurator verwe
 (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`); gleiche Texte mit gleicher Stimme
 kommen aus dem Zwischenspeicher und kosten kein zweites Mal Guthaben.
 - **Stimmen** gibt der Admin unter *KI-Stimmen* frei – aus der Liste des ElevenLabs-Kontos oder per
-  Voice-ID, mit Name, Beschreibung und Klang-Einstellungen. Nutzer sehen nur freigegebene Stimmen.
+  Voice-ID. Nutzer sehen nur freigegebene Stimmen. Pro Stimme lässt sich **jeder Parameter speichern,
+  den die ElevenLabs-API pro Aufnahme annimmt**: Modell (`model_id`), Sprache (`language_code`),
+  `stability`, `similarity_boost`, `style`, `speed`, `use_speaker_boost`, `seed`,
+  `apply_text_normalization`, `apply_language_text_normalization`, `use_pvc_as_ivc`, bis zu 3
+  Aussprache-Wörterbücher, Effekte (`audio_effects`: Filter, Raum/Hall, Hall-Anteil, Entfernung,
+  Hintergrund, Panorama) und das Ausgabeformat (MP3 128/192 kbit/s, WAV 44,1/48 kHz – je nach Tarif).
+  `previous_text`/`next_text` setzt das Studio pro Aufnahme selbst. Mit *Hörprobe* direkt anhören.
+- **Dialog-Assistent** (Reiter *Dialog* im KI-Fenster): Rollen *Sprecher 1*, *Sprecher 2* (mit
+  Figurennamen, z. B. Mutter/Sohn) und optional *Off-Stimme* für den Abbinder, je eine freigegebene
+  Stimme. Claude schreibt drei Dialog-Varianten; übernehmen, Zeilen bearbeiten, Rolle wechseln,
+  umsortieren, ergänzen. *Dialog einsprechen* nimmt jede Zeile mit der Stimme ihrer Rolle auf (mit dem
+  Satz davor/danach als Kontext für natürliche Betonung) und legt sie nacheinander mit wählbarer Pause
+  auf die Sprach-Spur – jede Zeile bleibt ein eigener Clip zum Verschieben und Schneiden. Rollen,
+  Stimmen und Zeilen werden mit dem Projekt gespeichert.
 - **Kontingente pro Konto und Monat** (Admin → *Benutzer*): KI-Zeichen (Standard 20 000) und
   KI-Texte (Standard 100), leer = unbegrenzt. Zusätzlich max. 10 Textanfragen bzw. 20 Aufnahmen pro
   10 Minuten. Eine Aufnahme darf bis zu 1 000 Zeichen haben – längere Texte bitte aufteilen.

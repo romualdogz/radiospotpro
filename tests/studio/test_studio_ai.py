@@ -1,11 +1,12 @@
 """KI im Studio: Stimmen-Freigabe, Textvorschläge, Einsprechen, Kontingente (externe Dienste gemockt)."""
 import re
 
+import httpx
 import numpy as np
 import pytest
 
 from app import audio
-from studio import ai
+from studio import ai, tts
 from studio.accounts import create_user
 from studio.models import AiUsage, StudioUser, StudioVoice
 
@@ -20,13 +21,14 @@ def fake_ai(monkeypatch):
         calls["script"].append(kw)
         return ["Vorschlag eins.", "Vorschlag zwei.", "Vorschlag drei."]
 
-    async def synth(voice_id, text, settings_=None):
-        calls["voice"].append((voice_id, text, settings_))
+    async def post(url, params, body):
+        calls["voice"].append((url.rsplit("/", 1)[-1], body["text"], body["voice_settings"], params, body))
         t = np.arange(48000) / 48000
-        return audio.to_wav((np.sin(2 * np.pi * 300 * t) * 0.3).astype(np.float32))
+        return httpx.Response(200, content=audio.to_wav((np.sin(2 * np.pi * 300 * t) * 0.3).astype(np.float32)))
 
     monkeypatch.setattr(ai.text_ai, "generate_scripts", scripts)
-    monkeypatch.setattr(ai.audio, "synthesize", synth)
+    monkeypatch.setattr(tts, "_post", post)
+    monkeypatch.setattr(tts.audio, "tts_enabled", lambda: True)
     monkeypatch.setattr(ai, "text_enabled", lambda: True)
     monkeypatch.setattr(ai, "voice_enabled", lambda: True)
     monkeypatch.setattr(ai, "account_voices", lambda force=False: [{"id": "acc123", "name": "Konto-Stimme", "info": "male"}])
@@ -98,7 +100,7 @@ def test_voice_creates_asset(sclient, sdb, fake_ai):
     assert fake_ai["voice"][0][0] == "abc123" and fake_ai["voice"][0][2]["stability"] == 0.3
     assert [a["id"] for a in sclient.get("/api/assets").json()] == [asset["id"]]
     used = res.json()["usage"]["voice_chars"]
-    assert used == ai.spoken_chars("[excited] Jetzt neu bei uns!") > 0
+    assert used == len("[excited] Jetzt neu bei uns!")
 
 
 def test_voice_quota_and_inactive_voice(sclient, sdb, fake_ai):
@@ -131,6 +133,7 @@ def test_script_quota_and_rate_limit(sclient, sdb, fake_ai):
 def test_not_configured(sclient, sdb, monkeypatch):
     monkeypatch.setattr(ai, "text_enabled", lambda: False)
     monkeypatch.setattr(ai, "voice_enabled", lambda: False)
+    monkeypatch.setattr(tts.audio, "tts_enabled", lambda: False)
     v = _voice(sdb)
     login(sclient, *ADMIN)
     assert sclient.post("/api/ai/script", json={"occasion": "A", "botschaft": "B"}, headers=h(sclient)).status_code == 503

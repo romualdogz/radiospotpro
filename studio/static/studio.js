@@ -1078,7 +1078,17 @@
   }
 
   // ------------------------------------------------------------------ KI: Text & Stimme
-  const ai = { status: null, lastAsset: null };
+  const ai = { status: null, lastAsset: null, mode: "single", dialogAssets: [] };
+  const DLG_ROLES = ["s1", "s2", "off"];
+  const DLG_DEFAULT = { s1: "Sprecher 1", s2: "Sprecher 2", off: "Off" };
+
+  function dlg() {
+    const d = data();
+    if (!d.dialog) d.dialog = { roles: {}, with_off: true, gap_s: 0.25, lines: [] };
+    for (const r of DLG_ROLES) d.dialog.roles[r] = d.dialog.roles[r] || { name: "", voice_id: null };
+    return d.dialog;
+  }
+  const roleName = (r) => (r !== "off" && dlg().roles[r].name.trim()) || DLG_DEFAULT[r];
 
   function updateScriptInfo() {
     const text = $("ai-script").value;
@@ -1117,6 +1127,19 @@
     sel.replaceChildren(...st.voices.map((v) => new Option(v.name, v.id)));
     if (current) sel.value = current;
     showVoiceDesc();
+    const D = dlg();
+    for (const r of DLG_ROLES) {
+      const vs = $(`dlg-voice-${r}`);
+      vs.replaceChildren(new Option("– Stimme wählen –", ""), ...st.voices.map((v) => new Option(v.name + (v.description ? ` · ${v.description}` : ""), v.id)));
+      vs.value = D.roles[r].voice_id != null && st.voices.some((v) => v.id === D.roles[r].voice_id) ? String(D.roles[r].voice_id) : "";
+      if (r !== "off") $(`dlg-name-${r}`).value = D.roles[r].name || "";
+    }
+    $("dlg-with-off").checked = D.with_off !== false;
+    $("dlg-gap").value = D.gap_s ?? 0.25;
+    $("dlg-voice-off-msg").textContent = voiceOff;
+    $("dlg-voice-off-msg").hidden = !voiceOff;
+    $("dlg-speak").disabled = !!voiceOff;
+    renderDialogLines();
     updateScriptInfo();
     renderUsage();
     $("ai-dialog").showModal();
@@ -1129,6 +1152,7 @@
 
   async function generateScripts(e) {
     e.preventDefault();
+    if (ai.mode === "dialog") return generateDialog();
     const f = new FormData($("ai-brief"));
     const btn = $("ai-generate");
     btn.disabled = true; btn.textContent = "Schreibt …";
@@ -1171,7 +1195,151 @@
     } catch (err) { toast(err.message, true); } finally { btn.disabled = false; btn.textContent = "Stimme erzeugen"; }
   }
 
+
+  // ------------------------------------------------------------------ Dialog-Assistent
+  function setAiMode(mode) {
+    ai.mode = mode;
+    $("ai-tab-single").setAttribute("aria-selected", String(mode === "single"));
+    $("ai-tab-dialog").setAttribute("aria-selected", String(mode === "dialog"));
+    $("ai-single").hidden = mode !== "single";
+    $("ai-dialog-panel").hidden = mode !== "dialog";
+    $("ai-dialog-hint").hidden = mode !== "dialog";
+    $("ai-generate").textContent = mode === "dialog" ? "3 Dialog-Vorschläge erstellen" : "3 Vorschläge erstellen";
+    $("ai-suggestions").replaceChildren();
+    $("ai-audio").pause();
+  }
+
+  function dialogChanged() { changed({ replay: false }); updateDialogInfo(); }
+
+  function updateDialogInfo() {
+    const lines = dlg().lines;
+    const words = lines.reduce((n, l) => n + l.text.replace(/\[[^\]\n]{1,40}\]/g, " ").split(/\s+/).filter(Boolean).length, 0);
+    const gaps = Math.max(0, lines.length - 1) * (dlg().gap_s || 0);
+    $("dlg-info").textContent = lines.length ? `${lines.length} Zeilen · ca. ${Math.round(words / 2.5 + gaps)} s` : "";
+  }
+
+  function renderDialogLines() {
+    const D = dlg(), ol = $("dlg-lines");
+    const roles = D.with_off !== false ? DLG_ROLES : ["s1", "s2"];
+    if (!D.lines.length) {
+      const li = document.createElement("li"); li.className = "small muted";
+      li.textContent = "Noch kein Dialog – links vorschlagen lassen oder mit „+ Zeile“ selbst schreiben.";
+      ol.replaceChildren(li); updateDialogInfo(); return;
+    }
+    ol.replaceChildren(...D.lines.map((line, i) => {
+      const li = document.createElement("li"); li.className = "dialog-line"; li.dataset.role = line.role;
+      const sel = document.createElement("select"); sel.setAttribute("aria-label", `Rolle Zeile ${i + 1}`);
+      for (const r of new Set([...roles, line.role])) sel.appendChild(new Option(roleName(r), r));
+      sel.value = line.role;
+      sel.addEventListener("change", () => { line.role = sel.value; li.dataset.role = sel.value; dialogChanged(); });
+      const ta = document.createElement("textarea"); ta.value = line.text; ta.rows = 2; ta.maxLength = 2000;
+      ta.setAttribute("aria-label", `Text Zeile ${i + 1}`);
+      ta.addEventListener("input", () => { line.text = ta.value; dialogChanged(); });
+      const btns = document.createElement("span"); btns.className = "line-btns";
+      for (const [label, title, fn] of [
+        ["↑", "nach oben", () => i > 0 && D.lines.splice(i - 1, 0, D.lines.splice(i, 1)[0])],
+        ["↓", "nach unten", () => i < D.lines.length - 1 && D.lines.splice(i + 1, 0, D.lines.splice(i, 1)[0])],
+        ["×", "Zeile löschen", () => D.lines.splice(i, 1)],
+      ]) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.textContent = label;
+        b.title = title; b.setAttribute("aria-label", `Zeile ${i + 1} ${title}`);
+        b.addEventListener("click", () => { fn(); renderDialogLines(); dialogChanged(); });
+        btns.appendChild(b);
+      }
+      li.append(sel, ta, btns);
+      return li;
+    }));
+    updateDialogInfo();
+  }
+
+  async function generateDialog() {
+    const f = new FormData($("ai-brief")), btn = $("ai-generate"), D = dlg();
+    btn.disabled = true; btn.textContent = "Schreibt …";
+    try {
+      const res = await api("POST", "/api/ai/dialog", {
+        occasion: f.get("occasion"), firma: f.get("firma"), botschaft: f.get("botschaft"), cta: f.get("cta"),
+        tonality: f.get("tonality"), seconds: Number(f.get("seconds")) || data().length, audio_tags: f.get("audio_tags") === "on",
+        characters: { s1: D.roles.s1.name, s2: D.roles.s2.name }, with_off: D.with_off !== false,
+      });
+      ai.status.usage = res.usage; renderUsage();
+      $("ai-suggestions").replaceChildren(...res.variants.map((v, i) => {
+        const card = document.createElement("div"); card.className = "ai-suggestion";
+        const h = document.createElement("strong"); h.textContent = v.title || `Vorschlag ${i + 1}`;
+        const ol = document.createElement("ol");
+        for (const l of v.lines) {
+          const li = document.createElement("li");
+          const who = document.createElement("span"); who.className = "who"; who.textContent = `${roleName(l.role)}:`;
+          li.append(who, document.createTextNode(l.text));
+          ol.appendChild(li);
+        }
+        const b = document.createElement("button"); b.textContent = `Dialog ${i + 1} übernehmen`;
+        b.addEventListener("click", () => {
+          D.lines = v.lines.map((l) => ({ role: l.role, text: l.text }));
+          renderDialogLines(); dialogChanged();
+          $("dlg-lines").scrollIntoView({ block: "nearest" });
+        });
+        card.append(h, ol, b);
+        return card;
+      }));
+    } catch (err) { toast(err.message, true); } finally { btn.disabled = false; btn.textContent = "3 Dialog-Vorschläge erstellen"; }
+  }
+
+  async function speakDialog() {
+    const D = dlg();
+    const lines = D.lines.filter((l) => l.text.trim());
+    if (!lines.length) { toast("Der Dialog ist leer.", true); return; }
+    const missing = [...new Set(lines.map((l) => l.role))].filter((r) => D.roles[r].voice_id == null);
+    if (missing.length) { toast(`Bitte eine Stimme wählen für: ${missing.map(roleName).join(", ")}`, true); return; }
+    const btn = $("dlg-speak");
+    btn.disabled = true; btn.textContent = `Spricht ${lines.length} Zeilen ein …`;
+    try {
+      const voices = {}, names = {};
+      for (const r of DLG_ROLES) { if (D.roles[r].voice_id != null) voices[r] = D.roles[r].voice_id; names[r] = roleName(r); }
+      const res = await api("POST", "/api/ai/dialog/voice", { lines: lines.map((l) => ({ role: l.role, text: l.text })), voices, names });
+      for (const a of res.assets) state.assets = new Map([[a.id, a], ...state.assets]);
+      renderAssets(); refreshMe();
+      ai.status.usage = res.usage; renderUsage();
+      ai.dialogAssets = res.assets;
+      const total = res.assets.reduce((n, a) => n + a.duration, 0) + Math.max(0, res.assets.length - 1) * (D.gap_s || 0);
+      $("dlg-result-text").textContent = `${res.assets.length} Aufnahmen liegen in den Dateien – zusammen ca. ${total.toFixed(1)} s.`;
+      $("dlg-result").hidden = false;
+    } catch (err) { toast(err.message, true); } finally { btn.disabled = false; btn.textContent = "Dialog einsprechen"; }
+  }
+
+  function placeDialog() {
+    if (!ai.dialogAssets.length) return;
+    const gap = dlg().gap_s || 0;
+    let t = Math.min(player.paused, data().length - MIN_CLIP);
+    for (const a of ai.dialogAssets) {
+      addClip(a, "voice", t);
+      t += a.duration + gap;
+    }
+    if (t - gap > data().length) toast(`Der Dialog ist ${(t - gap).toFixed(1)} s lang – länger als der Spot (${data().length} s).`, true);
+    else toast(`${ai.dialogAssets.length} Clips auf die Sprach-Spur gelegt`);
+    $("ai-dialog").close();
+  }
+
+  function bindDialog() {
+    $("ai-tab-single").addEventListener("click", () => setAiMode("single"));
+    $("ai-tab-dialog").addEventListener("click", () => setAiMode("dialog"));
+    for (const r of DLG_ROLES) {
+      $(`dlg-voice-${r}`).addEventListener("change", (e) => { dlg().roles[r].voice_id = e.target.value ? Number(e.target.value) : null; dialogChanged(); });
+      if (r !== "off") $(`dlg-name-${r}`).addEventListener("input", (e) => { dlg().roles[r].name = e.target.value; renderDialogLines(); dialogChanged(); });
+    }
+    $("dlg-with-off").addEventListener("change", (e) => { dlg().with_off = e.target.checked; renderDialogLines(); dialogChanged(); });
+    $("dlg-gap").addEventListener("change", (e) => { dlg().gap_s = clamp(Number(e.target.value) || 0, 0, 3); dialogChanged(); });
+    $("dlg-add").addEventListener("click", () => {
+      const D = dlg(), last = D.lines[D.lines.length - 1];
+      D.lines.push({ role: last ? (last.role === "s1" ? "s2" : "s1") : "s1", text: "" });
+      renderDialogLines(); dialogChanged();
+      $("dlg-lines").lastElementChild?.querySelector("textarea")?.focus();
+    });
+    $("dlg-speak").addEventListener("click", speakDialog);
+    $("dlg-place").addEventListener("click", placeDialog);
+  }
+
   function bindAi() {
+    bindDialog();
     $("ai-open").addEventListener("click", openAi);
     $("ai-brief").addEventListener("submit", generateScripts);
     $("ai-voice").addEventListener("change", showVoiceDesc);

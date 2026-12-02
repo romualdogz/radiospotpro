@@ -142,6 +142,9 @@ class StudioVoice(Base):
     similarity: Mapped[float] = mapped_column(Float, default=0.75)
     style: Mapped[float] = mapped_column(Float, default=0.0)   # nur ältere Modelle ohne Regieanweisungen
     speed: Mapped[float] = mapped_column(Float, default=1.0)   # dito
+    # Alle weiteren ElevenLabs-Parameter (Modell, Sprache, Seed, Normalisierung, Aussprache-Wörterbücher,
+    # Effekte, Ausgabeformat …) – Aufbau und Prüfung in studio/tts.py (VoiceOptions)
+    options: Mapped[dict] = mapped_column(JSON, default=dict)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

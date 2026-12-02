@@ -10,7 +10,7 @@ from .accounts import (AccountError, accept_invitation, create_invitation, open_
 from .config import BASE_DIR, settings
 from .database import get_db
 from . import ai
-from . import mail, storage, totp
+from . import mail, storage, totp, tts
 from .accounts import AccountError as _AccountError
 from .models import (LIBRARY_CATEGORIES, ROLES, AiUsage, Asset, Export, Invitation, Library, LibraryItem, Project,
                      StudioUser, StudioVoice, SupportRequest, aware, now)
@@ -386,29 +386,105 @@ def add_voice(request: Request, name: str = Form(""), voice_id: str = Form(""), 
         values = _voice_values(name, voice_id, description, stability, similarity, style, speed, sort)
     except ValueError as e:
         return _voices_page(request, user, db, error=str(e))
-    db.add(StudioVoice(**values))
+    voice = StudioVoice(**values)
+    db.add(voice)
     db.commit()
-    return redirect("/admin/voices", f"Stimme „{values['name']}“ freigegeben.", request)
+    return redirect(f"/admin/voices/{voice.id}", f"Stimme „{values['name']}“ freigegeben – hier alle Parameter einstellen.", request)
 
 
-@router.post("/admin/voices/{vid}")
-def edit_voice(vid: int, request: Request, name: str = Form(""), voice_id: str = Form(""),
-               description: str = Form(""), stability: float = Form(0.5), similarity: float = Form(0.75),
-               style: float = Form(0.0), speed: float = Form(1.0), sort: int = Form(0), active: str = Form(""),
-               csrf: str = Form(""), user: StudioUser = Depends(page_admin), db: Session = Depends(get_db)):
-    check_csrf(request, csrf)
+def _voice_page(request: Request, user: StudioUser, voice: StudioVoice, error: str | None = None,
+                status: int = 200, form_options: dict | None = None):
+    return render(request, "voice_detail.html", status, user=user, voice=voice, error=error,
+                  opt=form_options or tts.options_of(voice).model_dump(), models=tts.models(),
+                  effects=tts.effects_catalog(), formats=tts.OUTPUT_FORMATS, normalization=tts.NORMALIZATION,
+                  default_model=tts.audio.MODEL, tags=tts.audio.supports_audio_tags(tts.model_of(voice)),
+                  tts_enabled=ai.voice_enabled())
+
+
+@router.get("/admin/voices/{vid}", response_class=HTMLResponse)
+def voice_detail(vid: int, request: Request, user: StudioUser = Depends(page_admin), db: Session = Depends(get_db)):
     voice = db.get(StudioVoice, vid)
     if voice is None:
         return redirect("/admin/voices", "Stimme nicht gefunden.", request)
+    return _voice_page(request, user, voice)
+
+
+def _options_from_form(form) -> dict:
+    """Formularfelder → VoiceOptions-Daten (Prüfung danach durch pydantic)."""
+    def num(key, default):
+        raw = str(form.get(key, "")).strip().replace(",", ".")
+        return float(raw) if raw else default
+    boost = str(form.get("use_speaker_boost", ""))
+    seed = str(form.get("seed", "")).strip()
+    dicts = []
+    for i in (1, 2, 3):
+        did = str(form.get(f"dict_id_{i}", "")).strip()
+        if did:
+            dicts.append({"pronunciation_dictionary_id": did,
+                          "version_id": str(form.get(f"dict_version_{i}", "")).strip() or None})
+    return {
+        "model_id": str(form.get("model_id", "")).strip(),
+        "language_code": str(form.get("language_code", "")).strip().lower(),
+        "use_speaker_boost": None if boost == "" else boost == "1",
+        "seed": int(seed) if seed else None,
+        "apply_text_normalization": str(form.get("apply_text_normalization", "auto")),
+        "apply_language_text_normalization": bool(form.get("apply_language_text_normalization")),
+        "use_pvc_as_ivc": bool(form.get("use_pvc_as_ivc")),
+        "pronunciation_dictionaries": dicts,
+        "effects": {"filter_preset_id": str(form.get("filter_preset_id", "")).strip(),
+                    "distance": num("distance", 0.0),
+                    "environment_id": str(form.get("environment_id", "")).strip(),
+                    "background_noise_id": str(form.get("background_noise_id", "")).strip(),
+                    "send_level": num("send_level", 1.0), "pan": num("pan", 0.0)},
+        "output_format": str(form.get("output_format", "mp3_44100_128")),
+    }
+
+
+@router.post("/admin/voices/{vid}")
+async def edit_voice(vid: int, request: Request, user: StudioUser = Depends(page_admin), db: Session = Depends(get_db)):
+    form = await request.form()
+    check_csrf(request, str(form.get("csrf", "")))
+    voice = db.get(StudioVoice, vid)
+    if voice is None:
+        return redirect("/admin/voices", "Stimme nicht gefunden.", request)
+    raw_opts: dict | None = None
     try:
-        values = _voice_values(name, voice_id, description, stability, similarity, style, speed, sort)
-    except ValueError as e:
-        return _voices_page(request, user, db, error=str(e))
+        raw_opts = _options_from_form(form)
+        values = _voice_values(str(form.get("name", "")), str(form.get("voice_id", "")), str(form.get("description", "")),
+                               float(str(form.get("stability", 0.5)) or 0.5), float(str(form.get("similarity", 0.75)) or 0.75),
+                               float(str(form.get("style", 0)) or 0), float(str(form.get("speed", 1)) or 1),
+                               int(str(form.get("sort", 0)) or 0))
+        options = tts.VoiceOptions.model_validate(raw_opts)
+    except ValueError as e:  # auch pydantic.ValidationError
+        msg = str(e)
+        if hasattr(e, "errors"):
+            err = e.errors()[0]
+            where = ".".join(str(x) for x in err.get("loc", ()))
+            msg = (f"{where}: " if where else "") + str(err.get("msg", "")).replace("Value error, ", "")
+        return _voice_page(request, user, voice, f"Nicht gespeichert – {msg}", 400, form_options=None)
     for k, v in values.items():
         setattr(voice, k, v)
-    voice.active = bool(active)
+    voice.active = bool(form.get("active"))
+    voice.options = options.model_dump()
     db.commit()
-    return redirect("/admin/voices", f"Stimme „{voice.name}“ gespeichert.", request)
+    return redirect(f"/admin/voices/{voice.id}", f"Stimme „{voice.name}“ gespeichert.", request)
+
+
+@router.post("/admin/voices/{vid}/test")
+async def test_voice(vid: int, request: Request, user: StudioUser = Depends(page_admin), db: Session = Depends(get_db)):
+    """Hörprobe mit den gespeicherten Einstellungen (kostet ElevenLabs-Guthaben, wird zwischengespeichert)."""
+    from fastapi.responses import JSONResponse, Response
+    check_csrf(request, request.headers.get("X-CSRF-Token"))
+    voice = db.get(StudioVoice, vid)
+    body = await request.json()
+    text = str(body.get("text", "")).strip()[:500]
+    if voice is None or not text:
+        return JSONResponse({"detail": "Bitte einen Text eingeben."}, 422)
+    try:
+        data = await tts.synthesize(voice, text)
+    except tts.TtsError as e:
+        return JSONResponse({"detail": str(e)}, e.status)
+    return Response(data, media_type="audio/wav" if tts.extension(voice) == ".wav" else "audio/mpeg")
 
 
 @router.post("/admin/voices/{vid}/delete")

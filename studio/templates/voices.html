@@ -34,21 +34,17 @@
   <h2>Freigegebene Stimmen</h2>
   {% if voices %}
   <div class="table-wrap">
-  <table class="voices-table">
-    <thead><tr><th>Name</th><th>Beschreibung</th><th>Voice-ID</th><th>Stab.</th><th>Ähnl.</th><th>Style</th><th>Tempo</th><th>Reihenf.</th><th>Aktiv</th><th></th><th></th></tr></thead>
+  <table>
+    <thead><tr><th>Name</th><th>Beschreibung</th><th>Modell</th><th>Ausgabe</th><th>Aktiv</th><th></th><th></th></tr></thead>
     <tbody>
-    {% for v in voices %}
+    {% for v in voices %}{% set o = v.options or {} %}
       <tr>
-        <td><input form="v{{ v.id }}" name="name" value="{{ v.name }}" maxlength="80" aria-label="Name"></td>
-        <td><input form="v{{ v.id }}" name="description" value="{{ v.description }}" maxlength="255" aria-label="Beschreibung"></td>
-        <td><input form="v{{ v.id }}" name="voice_id" value="{{ v.elevenlabs_voice_id }}" maxlength="64" class="mono" aria-label="Voice-ID"></td>
-        <td><input form="v{{ v.id }}" type="number" name="stability" min="0" max="1" step="0.05" value="{{ v.stability }}" class="num" aria-label="Stabilität"></td>
-        <td><input form="v{{ v.id }}" type="number" name="similarity" min="0" max="1" step="0.05" value="{{ v.similarity }}" class="num" aria-label="Ähnlichkeit"></td>
-        <td><input form="v{{ v.id }}" type="number" name="style" min="0" max="1" step="0.05" value="{{ v.style }}" class="num" aria-label="Style"></td>
-        <td><input form="v{{ v.id }}" type="number" name="speed" min="0.7" max="1.2" step="0.05" value="{{ v.speed }}" class="num" aria-label="Tempo"></td>
-        <td><input form="v{{ v.id }}" type="number" name="sort" value="{{ v.sort }}" class="num" aria-label="Reihenfolge"></td>
-        <td><input form="v{{ v.id }}" type="checkbox" name="active" value="1" {% if v.active %}checked{% endif %} aria-label="Aktiv"></td>
-        <td><form id="v{{ v.id }}" method="post" action="/admin/voices/{{ v.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Speichern</button></form></td>
+        <td><a href="/admin/voices/{{ v.id }}">{{ v.name }}</a></td>
+        <td class="muted">{{ v.description }}</td>
+        <td class="muted mono">{{ o.get('model_id') or 'Standard' }}{% if o.get('language_code') %} · {{ o.get('language_code') }}{% endif %}</td>
+        <td class="muted">{{ (o.get('output_format') or 'mp3_44100_128').replace('_', ' ') }}</td>
+        <td>{% if v.active %}<span class="badge done">aktiv</span>{% else %}<span class="badge">aus</span>{% endif %}</td>
+        <td><a href="/admin/voices/{{ v.id }}">Alle Parameter</a></td>
         <td><form method="post" action="/admin/voices/{{ v.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">Entfernen</button></form></td>
       </tr>
     {% endfor %}

@@ -8,6 +8,19 @@ bleiben erhalten, Server neu starten. Neue Datenbank-Spalten werden beim Start a
 
 ---
 
+## 02.12.2026
+
+### Neu
+- **Studio – alle ElevenLabs-Parameter pro Stimme:** eigene Seite je Stimme mit Modell, Sprache,
+  Klang-Einstellungen inkl. Speaker-Boost und Seed, Text-Normalisierung, Aussprache-Wörterbüchern,
+  Effekten (Filter, Hall, Entfernung, Hintergrund, Panorama) und Ausgabeformat (bis WAV 48 kHz);
+  Hörprobe direkt auf der Seite. Auswahllisten für Modelle und Effekte kommen von ElevenLabs.
+- **Studio – Dialog-Assistent:** Dialogspots mit Sprecher 1, Sprecher 2 und Off-Stimme – Claude
+  schreibt drei Varianten, jede Zeile wird mit der Stimme ihrer Rolle eingesprochen und landet als
+  eigener Clip nacheinander auf der Sprach-Spur.
+
+---
+
 ## 09.11.2026
 
 ### Neu

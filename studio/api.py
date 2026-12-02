@@ -325,6 +325,7 @@ def ai_status(user: StudioUser = Depends(api_user), db: Session = Depends(get_db
     voices = db.query(StudioVoice).filter_by(active=True).order_by(StudioVoice.sort, StudioVoice.name)
     return {"text_enabled": ai.text_enabled(), "voice_enabled": ai.voice_enabled(),
             "tags_supported": ai.tags_supported(), "max_chars": ai.MAX_CHARS, "tonalities": ai.TONALITIES,
+            "dialog_roles": ai.ROLES, "max_dialog_lines": ai.MAX_DIALOG_LINES,
             "voices": [{"id": v.id, "name": v.name, "description": v.description} for v in voices],
             "usage": ai.usage(db, user.id),
             "limits": {"scripts": user.scripts_month, "voice_chars": user.tts_chars_month}}
@@ -401,3 +402,61 @@ async def send_to_onaircraft(project_id: int, body: SupportBody, request: Reques
     except Exception:  # noqa: BLE001 – Anfrage ist gespeichert, Mail nur Zusatz
         notified = False
     return {"id": req.id, "notified": notified}
+
+
+
+class DialogScriptRequest(ScriptRequest):
+    characters: dict[str, str] = Field(default_factory=dict)  # {"s1": "Mutter", "s2": "Sohn"}
+    with_off: bool = True
+
+
+@router.post("/ai/dialog")
+async def ai_dialog(body: DialogScriptRequest, user: StudioUser = Depends(api_user), db: Session = Depends(get_db)):
+    _active(user)
+    chars = {k: v.strip()[:40] for k, v in body.characters.items() if k in ("s1", "s2")}
+    try:
+        variants = await ai.dialog_scripts(db, user, characters=chars, **body.model_dump(exclude={"characters"}))
+    except ai.AiError as e:
+        raise HTTPException(e.status, str(e)) from e
+    return {"variants": variants, "usage": ai.usage(db, user.id)}
+
+
+class DialogLineIn(BaseModel):
+    role: str = Field(pattern="^(s1|s2|off)$")
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class DialogVoiceRequest(BaseModel):
+    lines: list[DialogLineIn] = Field(max_length=60)
+    voices: dict[str, int]                       # {"s1": 3, "s2": 5, "off": 1}
+    names: dict[str, str] = Field(default_factory=dict)
+
+
+@router.post("/ai/dialog/voice", status_code=201)
+async def ai_dialog_voice(body: DialogVoiceRequest, user: StudioUser = Depends(api_user), db: Session = Depends(get_db)):
+    """Dialog Zeile für Zeile einsprechen → je Zeile eine Datei (in Reihenfolge), bereit für die Sprach-Spur."""
+    _active(user)
+    used_roles = {ln.role for ln in body.lines}
+    voices: dict[str, StudioVoice] = {}
+    for role in used_roles:
+        v = db.get(StudioVoice, body.voices.get(role, 0))
+        if v is None or not v.active:
+            raise HTTPException(422, f"Für {ai.ROLES[role]} ist keine verfügbare Stimme gewählt.")
+        voices[role] = v
+    lines = [ln.model_dump() for ln in body.lines]
+    try:
+        storage.check_quota(db, user, 0)
+        audios = await ai.speak_dialog(db, user, lines, voices)
+        assets = []
+        for i, (ln, data) in enumerate(zip(lines, audios)):
+            label = (body.names.get(ln["role"]) or "").strip()[:40] or ai.ROLES[ln["role"]]
+            tmp = storage.temp_upload_path(user.id)
+            tmp.write_bytes(data)
+            asset = await run_in_threadpool(storage.save_upload, db, user,
+                                            ai.dialog_asset_name(i, label, voices[ln["role"]], ln["text"]), tmp, "ai")
+            assets.append(_asset(asset) | {"role": ln["role"]})
+    except ai.AiError as e:
+        raise HTTPException(e.status, str(e)) from e
+    except storage.StorageError as e:
+        raise HTTPException(e.status, str(e)) from e
+    return {"assets": assets, "usage": ai.usage(db, user.id)}

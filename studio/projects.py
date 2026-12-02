@@ -34,6 +34,31 @@ class TrackState(BaseModel):
         return sorted(v, key=lambda p: p.t)
 
 
+class DialogLine(BaseModel):
+    role: str = Field(pattern="^(s1|s2|off)$")
+    text: str = Field("", max_length=2000)
+
+
+class DialogRole(BaseModel):
+    name: str = Field("", max_length=40)       # z. B. „Mutter“
+    voice_id: int | None = None                # freigegebene Studio-Stimme
+
+
+class DialogState(BaseModel):
+    """Dialog-Assistent: Rollen, Stimmen und Zeilen – wird mit dem Projekt gespeichert."""
+    roles: dict[str, DialogRole] = Field(default_factory=lambda: {k: DialogRole() for k in ("s1", "s2", "off")})
+    with_off: bool = True
+    gap_s: float = Field(0.25, ge=0, le=3)     # Pause zwischen den Zeilen auf der Spur
+    lines: list[DialogLine] = Field(default_factory=list, max_length=60)
+
+    @field_validator("roles")
+    @classmethod
+    def _roles(cls, v):
+        if set(v) - {"s1", "s2", "off"}:
+            raise ValueError("unbekannte Rolle")
+        return {k: v.get(k, DialogRole()) for k in ("s1", "s2", "off")}
+
+
 class Ducking(BaseModel):
     amount_db: float = Field(10.0, ge=0, le=30)   # um so viel dB absenken
     release_s: float = Field(0.5, ge=0.1, le=3)   # so schnell wieder hochfahren
@@ -89,6 +114,7 @@ class ProjectData(BaseModel):
     clips: list[Clip] = Field(default_factory=list, max_length=MAX_CLIPS)
     script: str = Field("", max_length=5000)  # Sprechtext (KI-Vorschlag oder selbst geschrieben)
     ducking: Ducking = Field(default_factory=Ducking)
+    dialog: "DialogState" = Field(default_factory=lambda: DialogState())
 
     @field_validator("length")
     @classmethod
@@ -153,3 +179,6 @@ def resolve_sources(db: Session, user: StudioUser, data: ProjectData) -> dict[tu
         if not c.loop and c.offset + c.duration > src.duration + 0.01:
             raise ValueError(f"Clip {c.id} reicht über das Ende von „{src.name}“ hinaus")
     return out
+
+
+ProjectData.model_rebuild()
