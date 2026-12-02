@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Arbeitsfläche{% endblock %}
+{% block body_class %}workspace{% endblock %}
+{% block content %}
+<div class="projectbar">
+  <label class="inline">Projekt
+    <select id="project-select" aria-label="Projekt wählen"></select>
+  </label>
+  <button id="project-new">Neues Projekt</button>
+  <button id="ai-open" class="ai-button">KI-Text &amp; Stimme</button>
+  <input id="project-name" aria-label="Projektname" maxlength="120">
+  <span class="save-state" id="save-state" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <button id="support-open" title="Spot von onaircraft fertigstellen lassen oder Hilfe bekommen">An onaircraft schicken</button>
+  <button id="project-delete" class="link danger">Projekt löschen</button>
+</div>
+
+<div class="studio-grid">
+  <aside class="library card" id="library" aria-label="Dateien und Bibliothek">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-files" aria-selected="true" aria-controls="panel-files">Meine Dateien</button>
+      <button role="tab" id="tab-lib" aria-selected="false" aria-controls="panel-lib">Bibliothek</button>
+    </div>
+    <div id="panel-files" role="tabpanel" aria-labelledby="tab-files">
+      <div class="library-head">
+        <p class="help small">WAV, MP3, FLAC oder OGG – hierher ziehen oder direkt auf eine Spur.</p>
+        <label class="button-like">Hochladen<input type="file" id="upload-input" accept=".wav,.mp3,.flac,.ogg,.oga,audio/*" multiple hidden></label>
+      </div>
+      <div class="usage"><div class="usage-bar"><span id="usage-fill"></span></div><span id="usage-text" class="small muted"></span></div>
+      <ul class="asset-list" id="asset-list"></ul>
+    </div>
+    <div id="panel-lib" role="tabpanel" aria-labelledby="tab-lib" hidden>
+      <input type="search" id="lib-search" placeholder="Suchen (Name, Stichwort)" aria-label="Bibliothek durchsuchen">
+      <div class="chips" id="lib-cats"></div>
+      <ul class="asset-list" id="lib-list"></ul>
+      <p class="help small">▶ hört vor, ziehen legt auf eine Spur. Bibliotheksdateien zählen nicht zu deinem Speicher.</p>
+    </div>
+  </aside>
+
+  <section class="editor" aria-label="Mehrspur-Editor">
+    <div class="transport">
+      <button class="tbtn" id="play" title="Abspielen / Pause (Leertaste)" aria-label="Abspielen">▶</button>
+      <button class="tbtn" id="stop" title="Zum Anfang" aria-label="Stopp">■</button>
+      <span class="time" id="playhead-time">00:00.0</span>
+      <label class="inline muted">Länge
+        <select id="spot-length">
+          {% for s in [10, 15, 20, 25, 30, 40, 45, 60, 90, 120] %}<option value="{{ s }}">{{ s }} s</option>{% endfor %}
+        </select>
+      </label>
+      <button id="env-mode" class="env-toggle" aria-pressed="false" title="Lautstärke über die Zeit zeichnen: Klick setzt Punkt, ziehen verschiebt, Doppelklick löscht">Hüllkurven</button>
+      <label class="inline muted" title="Spuren mit D werden leiser, sobald die Sprache spricht">Ducking
+        <select id="duck-amount">{% for d in [6, 8, 10, 12, 15, 18, 24] %}<option value="{{ d }}">−{{ d }} dB</option>{% endfor %}</select>
+      </label>
+      <span class="spacer"></span>
+      <label class="inline muted">Lautheit
+        <select id="export-loudness">
+          <option value="">Pegel lassen (nur Spitzen auf −1 dBTP)</option>
+          <optgroup label="Normalisieren (Dynamik bleibt)">
+            <option value="normalize:-23">−23 LUFS · EBU R128, Sender-Anlieferung</option>
+            <option value="normalize:-16">−16 LUFS · Web, Podcast</option>
+            <option value="normalize:-14">−14 LUFS · Streaming</option>
+          </optgroup>
+          <optgroup label="Mastern (verdichtet, laut)">
+            <option value="master:-8">−8 LUFS · Radio-laut, wie Konfigurator</option>
+            <option value="master:-11">−11 LUFS · laut, etwas mehr Dynamik</option>
+          </optgroup>
+        </select>
+      </label>
+      <button class="primary" id="export">Exportieren</button>
+    </div>
+
+    <div class="timeline" id="timeline">
+      <div class="track-head ruler-head"></div>
+      <div class="ruler" id="ruler" title="Klicken: Abspielposition setzen"><div class="playhead" id="playhead"></div></div>
+      {% for key, label, hint in [('voice', 'Sprache', 'Sprecheraufnahme hierher ziehen'),
+                                  ('music', 'Musik', 'Musik hierher ziehen – frei verschiebbar'),
+                                  ('sfx', 'SFX', 'Geräusche an die gewünschte Stelle ziehen'),
+                                  ('atmo', 'Atmo', 'Atmosphäre – leise im Hintergrund')] %}
+      <div class="track-head" data-track="{{ key }}">
+        <span class="track-name"><span class="swatch {{ key }}"></span>{{ label }}</span>
+        <span class="track-ctrls">
+          <button class="mini" data-act="mute" aria-pressed="false" title="Stumm">M</button><button class="mini" data-act="solo" aria-pressed="false" title="Solo">S</button>{% if key != 'voice' %}<button class="mini" data-act="duck" aria-pressed="false" title="Ducking: leiser, sobald die Sprache spricht">D</button>{% endif %}
+          <input type="range" min="-30" max="6" step="0.5" value="0" data-act="gain" aria-label="Lautstärke {{ label }}">
+          <span class="db small muted" data-db>0 dB</span>
+        </span>
+      </div>
+      <div class="lane {{ key }}" data-track="{{ key }}"><span class="lane-hint">{{ hint }}</span></div>
+      {% endfor %}
+    </div>
+
+    <div class="inspector" id="inspector" hidden>
+      <strong id="insp-name"></strong>
+      <label class="inline">Lautstärke <input type="range" id="insp-gain" min="-30" max="12" step="0.5"><span id="insp-gain-val" class="small muted"></span></label>
+      <label class="inline">Einblenden <input type="number" id="insp-fade-in" min="0" step="0.1" class="num"> s</label>
+      <label class="inline">Ausblenden <input type="number" id="insp-fade-out" min="0" step="0.1" class="num"> s</label>
+      <label class="inline">Kurve <select id="insp-curve"><option value="smooth">weich (S-Kurve)</option><option value="linear">linear</option></select></label>
+      <label class="inline check" title="Datei wiederholen, solange der Clip dauert – Clip am rechten Rand verlängern"><input type="checkbox" id="insp-loop"> Loop</label>
+      <span class="small muted" id="insp-pos"></span>
+      <span class="spacer"></span>
+      <button id="insp-delete" class="link danger">Clip entfernen (Entf)</button>
+    </div>
+    <p class="help small hint-line" id="hint-clips">Clips ziehen zum Verschieben (auch auf eine andere Spur), Ränder ziehen zum Kürzen bzw. – mit Loop – Verlängern, die kleinen Griffe oben setzen Ein- und Ausblendung. Alt gedrückt halten: ohne Einrasten.</p>
+    <p class="help small hint-line" id="hint-env" hidden>Hüllkurven: Klick auf eine Spur setzt einen Punkt (oben = lauter, Mitte-oben = 0 dB), Punkte ziehen, Doppelklick löscht einen Punkt. <button class="link" id="env-clear">Hüllkurve der gewählten Spur löschen</button></p>
+  </section>
+</div>
+
+<section class="card exports">
+  <h2>Exporte</h2>
+  <p class="help small">WAV, 48 kHz, Stereo, 24 Bit. Exporte werden nach {{ export_days }} Tagen automatisch gelöscht.</p>
+  <ul id="export-list" class="export-list"></ul>
+</section>
+<dialog id="ai-dialog" class="ai-dialog" aria-labelledby="ai-title">
+  <div class="ai-head">
+    <h2 id="ai-title">KI-Text &amp; Stimme</h2>
+    <div class="tabs ai-tabs" role="tablist">
+      <button role="tab" id="ai-tab-single" aria-selected="true">Ein Sprecher</button>
+      <button role="tab" id="ai-tab-dialog" aria-selected="false">Dialog (Sprecher 1, Sprecher 2, Off)</button>
+    </div>
+    <form method="dialog"><button class="link" aria-label="Schließen">Schließen ×</button></form>
+  </div>
+  <div class="ai-grid">
+    <section>
+      <h3>1 · Text vorschlagen lassen</h3>
+      <p class="error" id="ai-text-off" hidden>Der KI-Text ist nicht eingerichtet (<code>ANTHROPIC_API_KEY</code> fehlt).</p>
+      <form id="ai-brief" class="ai-brief">
+        <label>Anlass <input name="occasion" maxlength="200" required placeholder="z. B. Eröffnung, Sommer-Sale, Jubiläum"></label>
+        <label>Firma / Marke <input name="firma" maxlength="200"></label>
+        <label>Kernbotschaft / Angebot <textarea name="botschaft" rows="3" maxlength="1500" required placeholder="Was soll hängen bleiben?"></textarea></label>
+        <label>Call-to-Action <input name="cta" maxlength="300" placeholder="leer = KI schlägt einen vor"></label>
+        <div class="ai-row">
+          <label>Tonalität <select name="tonality" id="ai-tonality"></select></label>
+          <label>Länge (s) <input name="seconds" type="number" min="5" max="120" class="num" id="ai-seconds"></label>
+        </div>
+        <label class="check" id="ai-tags-row"><input type="checkbox" name="audio_tags" checked> Regieanweisungen für die KI-Stimme, z. B. [excited]</label>
+        <button class="primary" id="ai-generate">3 Vorschläge erstellen</button>
+        <p class="help small" id="ai-dialog-hint" hidden>Im Dialog-Modus schreibt die KI für Sprecher 1 und 2 (Namen rechts) und – falls angehakt – den Abbinder der Off-Stimme.</p>
+      </form>
+      <div id="ai-suggestions" class="ai-suggestions"></div>
+    </section>
+    <section id="ai-single">
+      <h3>2 · Sprechtext</h3>
+      <textarea id="ai-script" rows="9" maxlength="5000" aria-label="Sprechtext" placeholder="Vorschlag übernehmen oder eigenen Text schreiben – wird mit dem Projekt gespeichert."></textarea>
+      <p class="small muted" id="ai-script-info"></p>
+      <h3>3 · Einsprechen lassen</h3>
+      <p class="error" id="ai-voice-off" hidden></p>
+      <div id="ai-voice-box">
+        <label>Stimme <select id="ai-voice"></select></label>
+        <p class="small muted" id="ai-voice-desc"></p>
+        <button class="primary" id="ai-speak">Stimme erzeugen</button>
+      </div>
+      <div id="ai-result" class="ai-result" hidden>
+        <audio id="ai-audio" controls preload="auto"></audio>
+        <button id="ai-place">Auf die Sprach-Spur legen (an der Abspielposition)</button>
+      </div>
+    </section>
+    <section id="ai-dialog-panel" hidden>
+      <h3>2 · Rollen &amp; Stimmen</h3>
+      <div class="role-grid">
+        <span class="role-label">Sprecher 1</span><input id="dlg-name-s1" maxlength="40" placeholder="Figur, z. B. Mutter" aria-label="Name Sprecher 1"><select id="dlg-voice-s1" aria-label="Stimme Sprecher 1"></select>
+        <span class="role-label">Sprecher 2</span><input id="dlg-name-s2" maxlength="40" placeholder="Figur, z. B. Sohn" aria-label="Name Sprecher 2"><select id="dlg-voice-s2" aria-label="Stimme Sprecher 2"></select>
+        <label class="check role-label"><input type="checkbox" id="dlg-with-off" checked> Off-Stimme</label><span class="small muted">Abbinder am Schluss</span><select id="dlg-voice-off" aria-label="Stimme Off-Stimme"></select>
+      </div>
+      <h3>3 · Dialog</h3>
+      <ol class="dialog-lines" id="dlg-lines"></ol>
+      <div class="ai-row dialog-tools">
+        <button id="dlg-add" type="button">+ Zeile</button>
+        <label class="inline small">Pause zwischen den Zeilen <input type="number" id="dlg-gap" min="0" max="3" step="0.05" class="num"> s</label>
+        <span class="small muted" id="dlg-info"></span>
+      </div>
+      <h3>4 · Einsprechen lassen</h3>
+      <p class="error" id="dlg-voice-off-msg" hidden></p>
+      <button class="primary" id="dlg-speak">Dialog einsprechen</button>
+      <div id="dlg-result" class="ai-result" hidden>
+        <p id="dlg-result-text"></p>
+        <button id="dlg-place">Auf die Sprach-Spur legen (ab Abspielposition, nacheinander)</button>
+      </div>
+    </section>
+  </div>
+  <p class="small muted ai-usage-line" id="ai-usage"></p>
+</dialog>
+
+<dialog id="support-dialog" class="small-dialog" aria-labelledby="support-title">
+  <form method="dialog" id="support-form">
+    <h2 id="support-title">An onaircraft schicken</h2>
+    <p class="help">onaircraft bekommt das Projekt im aktuellen Stand mit allen Dateien – zum Fertigstellen, Feinschliff mit Profi-Sprecher oder bei Fragen. Wir melden uns per E-Mail.</p>
+    <label>Nachricht <textarea id="support-message" rows="5" maxlength="3000" placeholder="z. B. Bitte mit echtem Sprecher aufnehmen und an Radio XY liefern."></textarea></label>
+    <div class="dialog-actions"><button value="cancel" class="link">Abbrechen</button><button value="send" class="primary" id="support-send">Schicken</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+{% endblock %}
+{% block scripts %}<script src="/static/studio.js" defer></script>{% endblock %}

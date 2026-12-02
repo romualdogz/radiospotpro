@@ -8,6 +8,61 @@ bleiben erhalten, Server neu starten. Neue Datenbank-Spalten werden beim Start a
 
 ---
 
+## 02.12.2026
+
+### Neu
+- **Studio – alle ElevenLabs-Parameter pro Stimme:** eigene Seite je Stimme mit Modell, Sprache,
+  Klang-Einstellungen inkl. Speaker-Boost und Seed, Text-Normalisierung, Aussprache-Wörterbüchern,
+  Effekten (Filter, Hall, Entfernung, Hintergrund, Panorama) und Ausgabeformat (bis WAV 48 kHz);
+  Hörprobe direkt auf der Seite. Auswahllisten für Modelle und Effekte kommen von ElevenLabs.
+- **Studio – Dialog-Assistent:** Dialogspots mit Sprecher 1, Sprecher 2 und Off-Stimme – Claude
+  schreibt drei Varianten, jede Zeile wird mit der Stimme ihrer Rolle eingesprochen und landet als
+  eigener Clip nacheinander auf der Sprach-Spur.
+
+---
+
+## 09.11.2026
+
+### Neu
+- **Admin zurücksetzen im Terminal:** `admin-zuruecksetzen.command` (Mac, Doppelklick) bzw.
+  `python scripts/admin_reset.py` – neues Passwort für den Admin des Konfigurators oder des Studios,
+  im Studio zusätzlich entsperren, Ablaufdatum und Zwei-Faktor entfernen; legt fehlende Konten an.
+
+---
+
+## 08.11.2026
+
+### Neu
+- **Radiospot-Studio, Schritt 1:** eigenständige App (`uvicorn studio.main:app --port 8001`) mit
+  eigener Datenbank und eigenem Login. Rollen Administrator / Pro / Testzugang, keine öffentliche
+  Registrierung, Einladungslinks (einmalig, ablaufend), Benutzerverwaltung mit Speicher- und
+  Exportkontingent, Sperre nach Fehlversuchen, Sessions mit Ablauf, Kommandozeile `python -m studio.cli`.
+  Leere Mehrspur-Arbeitsfläche (Sprache, Musik, SFX, Atmo) als Grundlage für Schritt 2.
+- **Radiospot-Studio, Schritt 2 – Mehrspur-Editor mit Upload und Export:** eigene Dateien hochladen
+  (WAV/MP3/FLAC/OGG, mit Wellenform), per Drag & Drop auf vier Spuren legen, frei verschieben und
+  kürzen, Clip-Lautstärke und Fades, Spur-Lautstärke/Stumm/Solo, Vorhören im Browser, Projekte mit
+  automatischem Speichern. Export als WAV (48 kHz, 24 Bit) über eine Render-Warteschlange mit eigenem
+  Prozess und Zeitlimit pro Auftrag, wahlweise auf −8/−14/−23 LUFS gemastert, True Peak max. −1 dBTP.
+  Speicher- und Exportkontingent werden jetzt durchgesetzt, alte Exporte automatisch gelöscht.
+- **Radiospot-Studio, Schritt 4 – Hüllkurven, Ducking, Loudness:** Lautstärke-Hüllkurven pro Spur,
+  automatisches Ducking (Musik/Atmo weichen der Stimme aus), Export normalisiert (−23/−16/−14 LUFS,
+  Dynamik bleibt) oder gemastert (−8/−11 LUFS). Vorhören und Export rechnen gleich.
+- **Radiospot-Studio, Schritt 5 – Konten, Abrechnung, Support, 2FA:** Kontenübersicht mit Verbrauch,
+  Detailseite mit Tarif, Laufzeit („Freigeschaltet bis“) und Notiz; abgelaufene Konten nur lesend;
+  Testzugänge laufen nach 14 Tagen ab; Einladungen per E-Mail; „An onaircraft schicken“ mit
+  Admin-Liste und „Als Kopie öffnen“; optionale Zwei-Faktor-Anmeldung (TOTP, QR-Code).
+- **Radiospot-Studio, Schritt 3 – Bibliothek, Atmo-Loop, Fades:** von onaircraft gepflegte
+  Sammlungen (SFX, Musik, Atmo) mit Lizenzhinweis, für alle oder einzelne Konten; Admin-Upload und
+  Ordner-Import per Kommandozeile; im Editor Reiter *Bibliothek* mit Suche, Kategorien und Vorhören.
+  Loop für Clips (Atmo automatisch bis Spotende, leise, weich ein-/ausgeblendet), Fade-Griffe am Clip,
+  Fade-Kurve weich/linear – identisch in Vorhören und Export.
+- **Radiospot-Studio – KI-Text & Stimme:** Textvorschläge (Claude, drei Varianten, optional mit
+  Regieanweisungen) und Einsprechen mit ElevenLabs direkt im Editor; die Aufnahme wird zur Datei und
+  lässt sich auf die Sprach-Spur legen. Stimmen gibt der Admin unter *KI-Stimmen* frei (aus dem
+  ElevenLabs-Konto oder per Voice-ID). Monatskontingente pro Konto für KI-Zeichen und KI-Texte.
+
+---
+
 ## 03.11.2026
 
 ### Neu

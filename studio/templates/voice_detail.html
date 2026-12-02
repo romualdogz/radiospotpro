@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ voice.name }} · KI-Stimme{% endblock %}
+{% block content %}
+<p><a href="/admin/voices">← Alle Stimmen</a></p>
+<h1>{{ voice.name }}</h1>
+<p class="help">Alle Werte, die ElevenLabs pro Aufnahme annimmt. Sie gelten für jede Aufnahme mit dieser Stimme – auch im Dialog-Assistenten.
+Gleiche Einstellungen + gleicher Text kommen aus dem Zwischenspeicher und kosten kein zweites Mal Guthaben.</p>
+
+<form method="post" action="/admin/voices/{{ voice.id }}" class="detail-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grid2">
+    <section class="card">
+      <h2>Stimme</h2>
+      <label>Name im Studio <input name="name" value="{{ voice.name }}" maxlength="80" required></label>
+      <label>Beschreibung <input name="description" value="{{ voice.description }}" maxlength="255"></label>
+      <label>ElevenLabs-Voice-ID <input name="voice_id" value="{{ voice.elevenlabs_voice_id }}" maxlength="64" class="mono" required></label>
+      <label>Reihenfolge <input type="number" name="sort" value="{{ voice.sort }}" class="num"></label>
+      <label class="check"><input type="checkbox" name="active" value="1" {% if voice.active %}checked{% endif %}> Aktiv (für Studio-Nutzer wählbar)</label>
+    </section>
+
+    <section class="card">
+      <h2>Modell &amp; Sprache</h2>
+      <label>Modell (<code>model_id</code>)
+        <select name="model_id">
+          <option value="">Standard aus der .env ({{ default_model }})</option>
+          {% for m in models %}<option value="{{ m }}" {% if m == opt.model_id %}selected{% endif %}>{{ m }}</option>{% endfor %}
+          {% if opt.model_id and opt.model_id not in models %}<option value="{{ opt.model_id }}" selected>{{ opt.model_id }}</option>{% endif %}
+        </select>
+      </label>
+      <p class="help small">{% if tags %}Dieses Modell versteht Regieanweisungen wie [excited]; Style, Tempo und Speaker-Boost wirken hier nicht.{% else %}Dieses Modell nutzt Style, Tempo und Speaker-Boost; Regieanweisungen in eckigen Klammern werden entfernt.{% endif %}</p>
+      <label>Sprache erzwingen (<code>language_code</code>, ISO 639-1, z. B. <code>de</code>)
+        <input name="language_code" value="{{ opt.language_code }}" maxlength="8" class="num" placeholder="auto"></label>
+      <p class="help small">Wird bei eleven_multilingual_v2 laut ElevenLabs nicht unterstützt und dort nicht mitgeschickt.</p>
+      <label>Text-Normalisierung (<code>apply_text_normalization</code>)
+        <select name="apply_text_normalization">{% for k, v in normalization.items() %}<option value="{{ k }}" {% if k == opt.apply_text_normalization %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="apply_language_text_normalization" value="1" {% if opt.apply_language_text_normalization %}checked{% endif %}> Sprachspezifische Normalisierung (<code>apply_language_text_normalization</code> – laut ElevenLabs nur Japanisch, langsam)</label>
+      <label class="check"><input type="checkbox" name="use_pvc_as_ivc" value="1" {% if opt.use_pvc_as_ivc %}checked{% endif %}> Profi-Stimme als Sofort-Klon nutzen (<code>use_pvc_as_ivc</code> – nur bei Professional Voice Clones)</label>
+    </section>
+
+    <section class="card">
+      <h2>Klang (<code>voice_settings</code>)</h2>
+      <label>Stabilität (<code>stability</code>, 0–1) <input type="number" name="stability" min="0" max="1" step="0.05" value="{{ voice.stability }}" class="num"></label>
+      <p class="help small">Niedriger = lebendiger, wechselhafter; höher = gleichmäßiger.</p>
+      <label>Ähnlichkeit (<code>similarity_boost</code>, 0–1) <input type="number" name="similarity" min="0" max="1" step="0.05" value="{{ voice.similarity }}" class="num"></label>
+      <label>Style (<code>style</code>, 0–1) <input type="number" name="style" min="0" max="1" step="0.05" value="{{ voice.style }}" class="num"></label>
+      <label>Tempo (<code>speed</code>, 0,7–1,2) <input type="number" name="speed" min="0.7" max="1.2" step="0.05" value="{{ voice.speed }}" class="num"></label>
+      <label>Speaker-Boost (<code>use_speaker_boost</code>)
+        <select name="use_speaker_boost">
+          <option value="" {% if opt.use_speaker_boost is none %}selected{% endif %}>wie bei ElevenLabs gespeichert</option>
+          <option value="1" {% if opt.use_speaker_boost == true %}selected{% endif %}>an</option>
+          <option value="0" {% if opt.use_speaker_boost == false %}selected{% endif %}>aus</option>
+        </select></label>
+      <label>Seed (<code>seed</code>, 0–4294967295, leer = zufällig) <input type="number" name="seed" min="0" max="4294967295" value="{{ opt.seed if opt.seed is not none else '' }}" class="num wide-num"></label>
+      <p class="help small">Gleicher Seed + gleicher Text klingt (meist) gleich – praktisch für Korrekturen.</p>
+    </section>
+
+    <section class="card">
+      <h2>Effekte (<code>audio_effects</code>)</h2>
+      {% macro pick(name, items, current) %}
+        {% if items %}<select name="{{ name }}"><option value="">– keiner –</option>
+          {% for e in items %}<option value="{{ e.id }}" title="{{ e.description }}" {% if e.id == current %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+          {% if current and current not in items|map(attribute='id') %}<option value="{{ current }}" selected>{{ current }}</option>{% endif %}
+        </select>{% else %}<input name="{{ name }}" value="{{ current }}" maxlength="64" class="mono" placeholder="ID, z. B. aus GET /v1/audio-effects/catalog">{% endif %}
+      {% endmacro %}
+      <label>Filter (<code>filter_preset_id</code>, z. B. Telefon, altes Radio) {{ pick('filter_preset_id', effects.filter_presets, opt.effects.filter_preset_id) }}</label>
+      <label>Raum/Hall (<code>environment_id</code>) {{ pick('environment_id', effects.environments, opt.effects.environment_id) }}</label>
+      <label>Hall-Anteil (<code>send_level</code>, 0–1) <input type="number" name="send_level" min="0" max="1" step="0.05" value="{{ opt.effects.send_level }}" class="num"></label>
+      <label>Entfernung (<code>distance</code>, 0 = nah, 1 = fern) <input type="number" name="distance" min="0" max="1" step="0.05" value="{{ opt.effects.distance }}" class="num"></label>
+      <label>Hintergrund (<code>background_noise_id</code>) {{ pick('background_noise_id', effects.background_noises, opt.effects.background_noise_id) }}</label>
+      <label>Panorama (<code>pan</code>, −1 links … 1 rechts) <input type="number" name="pan" min="-1" max="1" step="0.1" value="{{ opt.effects.pan }}" class="num"></label>
+      <p class="help small">Hall und Panorama erzeugen Stereo und gehen nur mit MP3-Ausgabe. Für Studio-Spots meist besser: Effekte im Studio selbst (Atmo-Spur, Lautstärke).</p>
+    </section>
+
+    <section class="card">
+      <h2>Aussprache-Wörterbücher (<code>pronunciation_dictionary_locators</code>)</h2>
+      <p class="help small">Bis zu 3, in dieser Reihenfolge angewendet (z. B. für Firmennamen). IDs aus dem ElevenLabs-Konto; Version leer = neueste.</p>
+      {% for i in [1, 2, 3] %}{% set d = opt.pronunciation_dictionaries[i - 1] if opt.pronunciation_dictionaries|length >= i else none %}
+      <div class="ai-row">
+        <label>Wörterbuch {{ i }} <input name="dict_id_{{ i }}" value="{{ d.pronunciation_dictionary_id if d else '' }}" maxlength="64" class="mono"></label>
+        <label>Version <input name="dict_version_{{ i }}" value="{{ (d.version_id or '') if d else '' }}" maxlength="64" class="mono"></label>
+      </div>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>Ausgabe (<code>output_format</code>)</h2>
+      <label>Format <select name="output_format">{% for k, v in formats.items() %}<option value="{{ k }}" {% if k == opt.output_format %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+      <p class="help small">Höhere Qualität hängt vom ElevenLabs-Tarif ab; lehnt ElevenLabs ab, steht der Grund beim Erzeugen. WAV-Aufnahmen werden größer und zählen zum Speicher.</p>
+      <p class="help small">Pro Aufnahme setzt das Studio zusätzlich automatisch <code>previous_text</code>/<code>next_text</code> (Dialog: Satz davor/danach).</p>
+    </section>
+  </div>
+  <button class="primary">Speichern</button>
+</form>
+
+<section class="card" id="voice-test" data-url="/admin/voices/{{ voice.id }}/test">
+  <h2>Hörprobe</h2>
+  {% if not tts_enabled %}<p class="error">ELEVENLABS_API_KEY fehlt – Hörproben sind nicht möglich.</p>{% endif %}
+  <p class="help small">Mit den gespeicherten Einstellungen (vorher speichern). Kostet ElevenLabs-Guthaben.</p>
+  <textarea id="voice-test-text" rows="3" maxlength="500">{% if tags %}[warmly] {% endif %}Hallo! Das ist eine Hörprobe für Ihren Radiospot – mit allen Einstellungen dieser Stimme.</textarea>
+  <div class="dialog-actions"><button id="voice-test-run" class="primary" {% if not tts_enabled %}disabled{% endif %}>Anhören</button></div>
+  <audio id="voice-test-audio" controls hidden></audio>
+  <p class="error" id="voice-test-error" hidden></p>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/admin-voice.js" defer></script>{% endblock %}

@@ -1,5 +1,8 @@
 # Radiospot-Konfigurator (FastAPI)
 
+> **Radiospot-Studio (neu, eigenständig):** Profi-Mehrspur-Editor für eingeladene Nutzer – siehe
+> [Radiospot-Studio](#radiospot-studio) weiter unten. Läuft als eigener Server mit eigener Datenbank.
+
 Bestellformular für Radiospots (Design und Ablauf nach der onaircraft-Vorlage) mit Backend:
 Preisberechnung, Rabatte, Werbeabgabe, KI-Textvorschlag, Angebotsanfragen und eine
 Admin-Oberfläche zum Pflegen aller Produkte.
@@ -35,6 +38,23 @@ Die Fußzeile (Adresse, UID …) stellst du unter *Einstellungen → Firmenangab
 
 Jeder Benutzer kann unter *Mein Konto* sein eigenes Passwort ändern. Der letzte Administrator kann nicht
 gelöscht oder herabgestuft werden.
+
+### Admin-Zugang vergessen oder gesperrt?
+
+Im Terminal zurücksetzen – für den Konfigurator und für das Studio. Am Mac: Doppelklick auf
+**`admin-zuruecksetzen.command`** und den Fragen folgen (welcher Admin, welches Konto, neues Passwort –
+leer lassen erzeugt eines). Oder direkt:
+
+```bash
+python scripts/admin_reset.py --list
+python scripts/admin_reset.py --studio --user ron@onaircraft.net
+python scripts/admin_reset.py --konfigurator --user admin --generate
+```
+
+Das Konto bekommt ein neues Passwort und die Rolle Administrator; im Studio wird es außerdem
+entsperrt, das Ablaufdatum entfernt, die Zwei-Faktor-Anmeldung abgeschaltet und alle Geräte
+abgemeldet. Gibt es das Konto nicht, wird es angelegt. Der Server darf dabei laufen; nur eine
+Login-Sperre nach zu vielen Fehlversuchen (15 Minuten) hebt erst ein Neustart auf.
 
 ## Installation auf dem Mac (empfohlen)
 
@@ -284,3 +304,142 @@ tests/
 - E-Mail-Benachrichtigung bei neuen Anfragen ist noch nicht eingebaut
 - Neue Spalten werden beim Start automatisch ergänzt (`app/database.py`); für größere Umbauten Alembic einführen
 - Rate-Limiting für `/api/quote-requests` (Spam) z. B. per Reverse-Proxy
+
+
+## Radiospot-Studio
+
+Eigenständiges Profiprodukt im Ordner `studio/` – eigener Server, eigene Datenbank (`studio.db`),
+eigenes Login-Cookie. Der Konfigurator bleibt davon unberührt; gemeinsam genutzt wird später nur der
+Audio-Kern (`app/audio.py`).
+
+```bash
+uvicorn studio.main:app --port 8001      # Mac: Doppelklick auf start-studio-mac.command
+```
+
+**Arbeiten im Studio (Schritt 2):**
+- **Dateien** (WAV, MP3, FLAC, OGG) hochladen – Button, in die Dateiliste ziehen oder direkt auf eine Spur.
+  Jede Datei wird beim Hochladen geprüft (echtes Audio, max. `STUDIO_MAX_UPLOAD_MB` MB und
+  `STUDIO_MAX_ASSET_MINUTES` Minuten) und zählt zum Speicherkontingent des Kontos.
+- **Vier Spuren** (Sprache, Musik, SFX, Atmo): Dateien aus der Liste an die gewünschte Stelle ziehen,
+  Clips frei verschieben (auch auf eine andere Spur), an den Rändern kürzen, Raster 0,05 s (Alt = frei).
+  Atmo-Clips starten bei −12 dB.
+- **Pro Clip** Lautstärke, Ein- und Ausblenden; **pro Spur** Lautstärke, Stumm und Solo.
+- **Vorhören** direkt im Browser (Leertaste), Klick auf das Zeitlineal setzt die Position.
+- Projekte speichern automatisch; mehrere Projekte pro Konto.
+- **Export:** WAV, 48 kHz, Stereo, 24 Bit. Wahlweise Pegel lassen (nur Spitzen auf −1 dBTP begrenzt)
+  oder auf −8 / −14 / −23 LUFS mastern (gleicher Audio-Kern wie der Konfigurator). Der True Peak liegt
+  immer bei höchstens −1 dBTP. Gemessene Lautheit und Spitze stehen beim Export. Exporte werden nach
+  `STUDIO_EXPORT_DAYS` Tagen gelöscht; das Exportkontingent zählt alle gestarteten Exporte.
+
+**Bibliothek (Schritt 3):** Sammlungen von SFX, Musik und Atmos, die onaircraft pflegt
+(Admin → *Bibliothek*). Dateien per Browser hochladen oder ganze Ordner per Kommandozeile übernehmen:
+
+```bash
+python -m studio.cli import-library ~/SFX/Tueren --library "onaircraft SFX" --category sfx --tags "tür"
+```
+
+Jede Sammlung hat einen Lizenzhinweis (die Nutzer sehen ihn beim Überfahren); eine Datei kann einen
+eigenen haben. Sammlungen sind „für alle Konten“ oder nur für einzeln freigeschaltete Konten
+(Admin → *Benutzer*, Spalte *Bibliotheken*). Im Editor: Reiter *Bibliothek* mit Suche, Kategorien und
+▶ zum Vorhören, dann auf eine Spur ziehen. Bibliotheksdateien zählen nicht zum Speicher der Nutzer.
+Dateien, die in Projekten stecken, lassen sich nicht löschen, nur deaktivieren (bestehende Projekte
+klingen dann weiter gleich).
+
+**Atmo, Loop & Fades:** Auf die Atmo-Spur gezogene Dateien laufen automatisch als Loop bis zum
+Spotende, bei −12 dB mit 1 s weicher Ein- und Ausblendung. Loop lässt sich für jeden Clip ein- und
+ausschalten; mit Loop wird ein Clip über das Dateiende hinaus verlängert (Nahtstellen mit 50 ms
+Überblendung, in der Wellenform gestrichelt). Ein- und Ausblendung über die kleinen Griffe oben am
+Clip oder im Clip-Panel, Kurve „weich (S-Kurve)“ oder „linear“ – Vorhören und Export klingen gleich.
+
+**Hüllkurven & Ducking (Schritt 4):** Button *Hüllkurven* im Editor: Klick auf eine Spur setzt
+einen Punkt (Lautstärke über die Zeit), Punkte ziehen, Doppelklick löscht. Spuren mit **D** werden
+automatisch leiser, sobald die Sprache spricht (Stärke im Editor wählbar, Standard −10 dB; setzt
+50 ms vor dem ersten Wort ein, hält 0,25 s in Sprechpausen, fährt in 0,5 s wieder hoch). In neuen
+Projekten ducken Musik und Atmo. Vorhören und Export rechnen mit demselben Verfahren.
+
+**Lautheit beim Export:** *Normalisieren* (nur Verstärkung, Dynamik bleibt – −23 LUFS EBU R128 für
+die Sender-Anlieferung, −16 Web/Podcast, −14 Streaming) oder *Mastern* (Kompressor + Limiter, laut –
+−8 wie Konfigurator, −11). True Peak immer max. −1 dBTP; gemessene Werte stehen beim Export.
+
+**KI-Text & Stimme** (Button im Editor): Briefing eingeben → Claude schreibt drei Vorschläge →
+übernehmen und frei bearbeiten (der Sprechtext wird mit dem Projekt gespeichert) → mit einer
+freigegebenen Stimme einsprechen lassen. Die Aufnahme landet als Datei (Kennzeichen „KI“) in der
+Dateiliste und kann direkt auf die Sprach-Spur gelegt, geschnitten und exportiert werden – ohne
+Wasserzeichen. Es werden dieselben Funktionen und Keys wie im Konfigurator verwendet
+(`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_MODEL`); gleiche Texte mit gleicher Stimme
+kommen aus dem Zwischenspeicher und kosten kein zweites Mal Guthaben.
+- **Stimmen** gibt der Admin unter *KI-Stimmen* frei – aus der Liste des ElevenLabs-Kontos oder per
+  Voice-ID. Nutzer sehen nur freigegebene Stimmen. Pro Stimme lässt sich **jeder Parameter speichern,
+  den die ElevenLabs-API pro Aufnahme annimmt**: Modell (`model_id`), Sprache (`language_code`),
+  `stability`, `similarity_boost`, `style`, `speed`, `use_speaker_boost`, `seed`,
+  `apply_text_normalization`, `apply_language_text_normalization`, `use_pvc_as_ivc`, bis zu 3
+  Aussprache-Wörterbücher, Effekte (`audio_effects`: Filter, Raum/Hall, Hall-Anteil, Entfernung,
+  Hintergrund, Panorama) und das Ausgabeformat (MP3 128/192 kbit/s, WAV 44,1/48 kHz – je nach Tarif).
+  `previous_text`/`next_text` setzt das Studio pro Aufnahme selbst. Mit *Hörprobe* direkt anhören.
+- **Dialog-Assistent** (Reiter *Dialog* im KI-Fenster): Rollen *Sprecher 1*, *Sprecher 2* (mit
+  Figurennamen, z. B. Mutter/Sohn) und optional *Off-Stimme* für den Abbinder, je eine freigegebene
+  Stimme. Claude schreibt drei Dialog-Varianten; übernehmen, Zeilen bearbeiten, Rolle wechseln,
+  umsortieren, ergänzen. *Dialog einsprechen* nimmt jede Zeile mit der Stimme ihrer Rolle auf (mit dem
+  Satz davor/danach als Kontext für natürliche Betonung) und legt sie nacheinander mit wählbarer Pause
+  auf die Sprach-Spur – jede Zeile bleibt ein eigener Clip zum Verschieben und Schneiden. Rollen,
+  Stimmen und Zeilen werden mit dem Projekt gespeichert.
+- **Kontingente pro Konto und Monat** (Admin → *Benutzer*): KI-Zeichen (Standard 20 000) und
+  KI-Texte (Standard 100), leer = unbegrenzt. Zusätzlich max. 10 Textanfragen bzw. 20 Aufnahmen pro
+  10 Minuten. Eine Aufnahme darf bis zu 1 000 Zeichen haben – längere Texte bitte aufteilen.
+
+**Render-Warteschlange:** Exporte laufen nie im Webprozess. Ein Worker holt die Aufträge aus der
+Datenbank und rendert jeden in einem eigenen Prozess mit Zeitlimit (`STUDIO_RENDER_TIMEOUT`), höchstens
+`STUDIO_RENDER_WORKERS` gleichzeitig und `STUDIO_MAX_QUEUED` wartende pro Konto. Am Mac läuft der Worker
+automatisch mit (`STUDIO_WORKER=inline`), auf dem Server als eigener Dienst:
+
+```bash
+STUDIO_WORKER=external uvicorn studio.main:app --port 8001 --proxy-headers
+python -m studio.worker
+```
+
+**Zugang nur mit Login.** Es gibt keine öffentliche Registrierung. Konten entstehen über einen
+Einladungslink (Admin → *Benutzer*) oder auf dem Server per Kommandozeile:
+
+```bash
+python -m studio.cli invite kollege@example.com --role pro
+python -m studio.cli create-user ron@onaircraft.net --role admin
+python -m studio.cli set-password ron@onaircraft.net
+python -m studio.cli list
+```
+
+Das erste Admin-Konto kommt aus `STUDIO_ADMIN_EMAIL` / `STUDIO_ADMIN_PASSWORD`; ohne Passwort wird
+beim ersten Start eines erzeugt und einmal im Terminal angezeigt.
+
+| Rolle | Darf |
+|---|---|
+| **Administrator** | Studio plus Benutzerverwaltung: einladen, Rollen, sperren, Speicher- und Exportkontingent |
+| **Pro** | Studio |
+| **Testzugang** | Studio; läuft nach `STUDIO_TRIAL_DAYS` Tagen (Standard 14) ab Einrichtung ab |
+
+**Konten & Abrechnung (Schritt 5):** Admin → *Benutzer* zeigt alle Konten mit Status, Laufzeit,
+Speicher, Exporten und KI-Verbrauch. Auf der Detailseite: Rolle, Sperre, Kontingente, Bibliotheken
+und **Abrechnung** – Tarif, *Freigeschaltet bis* (manuell nach Zahlungseingang verlängern) und eine
+interne Notiz. Abgelaufene Konten können sich anmelden, Projekte ansehen und Exporte herunterladen,
+aber nichts Neues hochladen, erzeugen oder exportieren. Einladungen gehen auf Wunsch direkt per
+E-Mail raus (SMTP-Einstellungen wie beim Konfigurator).
+
+**An onaircraft schicken:** Button im Editor – das Projekt (aktueller Stand, mit Nachricht) landet
+unter Admin → *Anfragen*; mit `STUDIO_SUPPORT_EMAIL` kommt zusätzlich eine E-Mail. *Als Kopie öffnen*
+legt das Projekt samt Dateien in den eigenen Projekten an, zum Fertigstellen und Exportieren.
+
+**Zwei-Faktor-Anmeldung** (optional, *Mein Konto*): QR-Code mit einer Authenticator-App scannen,
+danach fragt die Anmeldung nach dem 6-stelligen Code. Ein Code gilt nur einmal. Bei verlorenem
+Handy setzt der Admin sie auf der Detailseite des Kontos zurück.
+
+**Sicherheit:** Jede Seite und jede `/api`-Route prüft die Session serverseitig (Test:
+`tests/studio/test_studio_access.py` geht alle Routen durch). Sessions laufen nach
+`STUDIO_SESSION_HOURS` ab; Passwortwechsel, Sperre oder Rollenänderung melden alle Geräte ab.
+Nach `STUDIO_LOGIN_ATTEMPTS` Fehlversuchen (je IP und E-Mail) 15 Minuten Sperre. Einladungslinks
+sind nur als Hash gespeichert, einmal verwendbar und laufen nach `STUDIO_INVITE_DAYS` ab.
+API-Schreibzugriffe brauchen den Header `X-CSRF-Token` (steht im `<meta name="csrf-token">`).
+Keine öffentliche API-Doku (`/docs` ist im Studio abgeschaltet).
+
+**Produktion** (z. B. `studio.onaircraft.net` hinter nginx/Caddy mit HTTPS):
+`STUDIO_HOSTS=studio.onaircraft.net`, `STUDIO_PUBLIC_URL=https://studio.onaircraft.net`,
+`STUDIO_HTTPS_ONLY=1`, eigenen `STUDIO_SECRET_KEY` setzen und uvicorn mit `--proxy-headers` starten
+(sonst zählt die Login-Sperre die IP des Proxys).
